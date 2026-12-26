@@ -8,7 +8,7 @@ import (
 
 type Pulse struct {
 	ID          uuid.UUID
-	CreatorId   uuid.UUID
+	CreatorID   uuid.UUID
 	Title       string
 	Description string
 	Category    string
