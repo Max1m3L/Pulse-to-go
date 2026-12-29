@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 
 	"github.com/Max1m3L/pulse-to-go/services/core-pulse/internal/domain"
 	"github.com/Max1m3L/pulse-to-go/services/core-pulse/internal/service"
@@ -12,6 +13,7 @@ import (
 
 type PulseService interface {
 	CreatePulse(ctx context.Context, input service.CreatePulseInput) (domain.Pulse, error)
+	GetNearbyPulses(ctx context.Context, lat, lon, radiusKm float64) ([]domain.Pulse, error)
 }
 
 type PulseHandler struct {
@@ -63,4 +65,31 @@ func (h *PulseHandler) CreatePulse(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(created)
+}
+
+func (h *PulseHandler) GetNearby(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+
+	lat, err := strconv.ParseFloat(q.Get("lat"), 64)
+	if err != nil {
+		http.Error(w, "invalid or missing lat", http.StatusBadRequest)
+		return
+	}
+
+	lon, err := strconv.ParseFloat(q.Get("lon"), 64)
+	if err != nil {
+		http.Error(w, "invalid or missing lon", http.StatusBadRequest)
+		return
+	}
+
+	radius, _ := strconv.ParseFloat(q.Get("radius"), 64)
+
+	pulses, err := h.pulseService.GetNearbyPulses(r.Context(), lat, lon, radius)
+	if err != nil {
+		http.Error(w, "failed to fetch nearby pulses", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(pulses)
 }

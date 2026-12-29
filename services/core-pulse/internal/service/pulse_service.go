@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/Max1m3L/pulse-to-go/services/core-pulse/internal/domain"
@@ -12,12 +13,18 @@ type PulseRepository interface {
 	Create(ctx context.Context, p domain.Pulse) (domain.Pulse, error)
 }
 
-type PulseService struct {
-	repo PulseRepository
+type GeoRadarRepository interface {
+	AddPulse(ctx context.Context, pulse domain.Pulse) error
+	FindNearby(ctx context.Context, lat, lon, radiousKm float64) ([]domain.Pulse, error)
 }
 
-func NewPulseService(repo PulseRepository) *PulseService {
-	return &PulseService{repo: repo}
+type PulseService struct {
+	repo  PulseRepository
+	radar GeoRadarRepository
+}
+
+func NewPulseService(repo PulseRepository, radar GeoRadarRepository) *PulseService {
+	return &PulseService{repo: repo, radar: radar}
 }
 
 type CreatePulseInput struct {
@@ -50,9 +57,19 @@ func (s *PulseService) CreatePulse(ctx context.Context, input CreatePulseInput) 
 	}
 
 	created, err := s.repo.Create(ctx, pulse)
+	if err := s.radar.AddPulse(ctx, created); err != nil {
+		return domain.Pulse{}, fmt.Errorf("failed to index pulse in redis: %w", err)
+	}
 	if err != nil {
 		return domain.Pulse{}, err
 	}
 
 	return created, nil
+}
+
+func (s *PulseService) GetNearbyPulses(ctx context.Context, lat, lon, radiusKm float64) ([]domain.Pulse, error) {
+	if radiusKm <= 0 || radiusKm > 50 {
+		radiusKm = 3 // Default 3 km radius
+	}
+	return s.radar.FindNearby(ctx, lat, lon, radiusKm)
 }
